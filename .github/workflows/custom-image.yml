@@ -1,0 +1,93 @@
+name: 'custom image: v5.2.0 + streamed input tokens'
+
+# Official v5.2.0 CUDA 13 image with only /local-ai replaced: the same version
+# plus the fix of https://github.com/mudler/LocalAI/pull/13913. Drop this
+# branch once a release carries the fix.
+
+on:
+  push:
+    branches:
+      - 'custom/v5.2.0-input-tokens'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: custom-image
+  cancel-in-progress: true
+
+env:
+  VERSION: v5.2.0
+  BASE_IMAGE: localai/localai:v5.2.0-gpu-nvidia-cuda-13@sha256:0a5f7e3a5e5b3b204c6e5dc654e7c0dde525b5c71a993c480c815557d395f02f
+  IMAGE: ghcr.io/siglesiasg/localai:v5.2.0-tokens1-gpu-nvidia-cuda-13
+  # Same values as the builder stage of the Dockerfile.
+  GO_TAGS: auth nosqlite purego_utp
+  LOCALAI_MODEL_SOURCE: library
+  LOCALAI_BACKEND_SOURCE: library
+
+jobs:
+  build:
+    if: github.repository == 'siglesiasg/LocalAI'
+    # Same glibc as the base image (Ubuntu 24.04).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.0'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Build local-ai
+        run: |
+          make build VERSION="$VERSION"
+          go version -m local-ai | grep -E 'go1|ldflags|tags='
+          readelf -d local-ai | grep NEEDED
+          ./local-ai --version || true
+
+      - name: Run the Anthropic e2e tests
+        run: |
+          make build-mock-backend
+          go run github.com/onsi/ginkgo/v2/ginkgo --tags "debug,auth,nosqlite,purego_utp" \
+            --timeout 20m --no-color --focus "Anthropic API E2E|Stream golden output" ./tests/e2e
+
+      - name: Prepare the image context
+        run: |
+          mkdir image
+          cp local-ai image/
+          cat > image/Dockerfile <<'EOF'
+          ARG BASE_IMAGE
+          FROM ${BASE_IMAGE}
+          # --link adds the layer without unpacking the 8 GB base image.
+          COPY --link --chmod=755 local-ai /local-ai
+          EOF
+          df -h /
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: image
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            BASE_IMAGE=${{ env.BASE_IMAGE }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/siglesiasg/LocalAI
+            org.opencontainers.image.url=https://github.com/siglesiasg/LocalAI
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=v5.2.0-tokens1-gpu-nvidia-cuda-13
+            org.opencontainers.image.description=LocalAI v5.2.0 (CUDA 13) plus the fix of mudler/LocalAI#13913
