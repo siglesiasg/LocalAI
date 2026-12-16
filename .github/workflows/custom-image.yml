@@ -1,9 +1,9 @@
-name: 'custom image: v5.2.0 + streamed input tokens + tool messages'
+name: 'custom image: v5.2.0 + streamed input tokens + tool messages + tool images'
 
 # Official v5.2.0 CUDA 13 image with only /local-ai replaced: the same version
-# plus two fixes for the Anthropic endpoint: input tokens in streamed responses,
-# and tool results sent to the model as tool messages. Drop this branch once a
-# release carries both.
+# plus three fixes for the Anthropic endpoint: input tokens in streamed responses,
+# tool results sent to the model as tool messages, and the images inside them.
+# Drop this branch once a release carries them all.
 
 on:
   push:
@@ -21,7 +21,7 @@ concurrency:
 env:
   VERSION: v5.2.0
   BASE_IMAGE: localai/localai:v5.2.0-gpu-nvidia-cuda-13@sha256:0a5f7e3a5e5b3b204c6e5dc654e7c0dde525b5c71a993c480c815557d395f02f
-  IMAGE: ghcr.io/siglesiasg/localai:v5.2.0-tokens2-gpu-nvidia-cuda-13
+  IMAGE: ghcr.io/siglesiasg/localai:v5.2.0-tokens3-gpu-nvidia-cuda-13
   # Same values as the builder stage of the Dockerfile.
   GO_TAGS: auth nosqlite purego_utp
   LOCALAI_MODEL_SOURCE: library
@@ -91,5 +91,5 @@ jobs:
             org.opencontainers.image.source=https://github.com/siglesiasg/LocalAI
             org.opencontainers.image.url=https://github.com/siglesiasg/LocalAI
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=v5.2.0-tokens2-gpu-nvidia-cuda-13
-            org.opencontainers.image.description=LocalAI v5.2.0 (CUDA 13) plus two fixes for the Anthropic endpoint
+            org.opencontainers.image.version=v5.2.0-tokens3-gpu-nvidia-cuda-13
+            org.opencontainers.image.description=LocalAI v5.2.0 (CUDA 13) plus three fixes for the Anthropic endpoint
