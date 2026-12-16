@@ -259,8 +259,44 @@ static void test_reconstruction() {
     }
 }
 
+// Images placed by the media marker, in any role.
+static void test_inline_media() {
+    const std::string marker = "<__media_x__>";
+    check(llama_grpc::count_media_markers("a" + marker + marker + "b", marker) == 2, "inline_count");
+    check(llama_grpc::count_media_markers("abc", "") == 0, "inline_count_no_marker");
+
+    ReconstructedMessageInput in;
+    in.role = "tool"; in.tool_call_id = "c1"; in.media_marker = marker;
+    in.content = "one" + marker + "two" + marker;
+    in.inline_images = {"AAAA", "data:image/png;base64,BBBB"};
+    auto m = build_reconstructed_message(in);
+    check(m["content"].is_array() && m["content"].size() == 4, "inline_parts", m.dump());
+    check(m["content"][0]["text"] == "one" && m["content"][2]["text"] == "two", "inline_text", m.dump());
+    check(m["content"][1]["image_url"]["url"] == "data:image/jpeg;base64,AAAA" &&
+              m["content"][3]["image_url"]["url"] == "data:image/png;base64,BBBB", "inline_images", m.dump());
+    check(m["tool_call_id"] == "c1", "inline_tool_call_id");
+
+    // The sanitizer before the template keeps a tool result with an image as parts.
+    auto sanitized = m;
+    llama_grpc::normalize_template_message(sanitized);
+    check(sanitized["content"] == m["content"], "inline_tool_survives_sanitizer", sanitized.dump());
+
+    // The last user message keeps its own place for the media without a marker.
+    in.role = "user"; in.tool_call_id = ""; in.is_last_user_msg = true;
+    in.content = marker + "look"; in.inline_images = {"AAAA"}; in.images = {"CCCC"};
+    m = build_reconstructed_message(in);
+    check(m["content"].size() == 3 && m["content"][0]["type"] == "image_url" && m["content"][1]["text"] == "look" &&
+              m["content"][2]["image_url"]["url"] == "data:image/jpeg;base64,CCCC", "inline_and_attached", m.dump());
+
+    // Without a marker in the content nothing changes.
+    in.content = "look"; in.inline_images = {};
+    m = build_reconstructed_message(in);
+    check(m["content"].size() == 2 && m["content"][0]["text"] == "look", "inline_absent", m.dump());
+}
+
 int main() {
     test_normalize();
+    test_inline_media();
     test_template_sanitizer();
     test_reconstruction();
 

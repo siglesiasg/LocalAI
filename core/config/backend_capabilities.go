@@ -955,6 +955,22 @@ func stripBackendVariant(name string) string {
 	return name
 }
 
+// InlineMedia reports whether the images of a conversation go to the backend in
+// the message they belong to (model option inline_media:true), not all together
+// in the last user message. Only the llama.cpp server reads the option.
+func (c *ModelConfig) InlineMedia() bool {
+	if !IsLlamaCppBackend(c.Backend) {
+		return false
+	}
+	inline := false
+	for _, option := range c.Options {
+		if key, value, _ := strings.Cut(option, ":"); strings.TrimSpace(key) == "inline_media" {
+			inline = strings.TrimSpace(value) == "true"
+		}
+	}
+	return inline
+}
+
 // IsLlamaCppBackend reports whether a backend name refers to a build of the
 // llama.cpp gRPC server. The gallery ships one concrete backend per hardware
 // capability ("vulkan-llama-cpp", "cuda12-llama-cpp", "metal-llama-cpp", ...)

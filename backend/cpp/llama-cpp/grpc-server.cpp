@@ -3986,6 +3986,16 @@ public:
                 json body_json;
                 json messages_json = json::array();
 
+                // A message whose content carries the media marker gets its images there, in
+                // order; the rest of the request's media goes to the last user message.
+                const std::string media_marker = get_media_marker();
+                int inline_images = 0;
+                int next_image = 0;
+                for (const auto & msg : request->messages()) {
+                    inline_images += (int) llama_grpc::count_media_markers(msg.content(), media_marker);
+                }
+                inline_images = std::min(inline_images, request->images_size());
+
                 // Find the last user message index to attach images/audio to
                 int last_user_msg_idx = -1;
                 for (int i = request->messages_size() - 1; i >= 0; i--) {
@@ -4004,9 +4014,13 @@ public:
                     rin.tool_call_id = msg.tool_call_id();
                     rin.reasoning_content = msg.reasoning_content();
                     rin.tool_calls = msg.tool_calls();
+                    rin.media_marker = media_marker;
+                    for (size_t n = llama_grpc::count_media_markers(msg.content(), media_marker); n > 0 && next_image < inline_images; n--) {
+                        rin.inline_images.push_back(request->images(next_image++));
+                    }
                     rin.is_last_user_msg = (i == last_user_msg_idx);
                     if (rin.is_last_user_msg) {
-                        for (int j = 0; j < request->images_size(); j++) rin.images.push_back(request->images(j));
+                        for (int j = inline_images; j < request->images_size(); j++) rin.images.push_back(request->images(j));
                         for (int j = 0; j < request->audios_size(); j++) rin.audios.push_back(request->audios(j));
                         for (int j = 0; j < request->videos_size(); j++) rin.videos.push_back(request->videos(j));
                     }
@@ -4597,6 +4611,16 @@ public:
                 json body_json;
                 json messages_json = json::array();
 
+                // A message whose content carries the media marker gets its images there, in
+                // order; the rest of the request's media goes to the last user message.
+                const std::string media_marker = get_media_marker();
+                int inline_images = 0;
+                int next_image = 0;
+                for (const auto & msg : request->messages()) {
+                    inline_images += (int) llama_grpc::count_media_markers(msg.content(), media_marker);
+                }
+                inline_images = std::min(inline_images, request->images_size());
+
                 // Find the last user message index to attach images/audio to
                 int last_user_msg_idx = -1;
                 for (int i = request->messages_size() - 1; i >= 0; i--) {
@@ -4616,9 +4640,13 @@ public:
                     rin.tool_call_id = msg.tool_call_id();
                     rin.reasoning_content = msg.reasoning_content();
                     rin.tool_calls = msg.tool_calls();
+                    rin.media_marker = media_marker;
+                    for (size_t n = llama_grpc::count_media_markers(msg.content(), media_marker); n > 0 && next_image < inline_images; n--) {
+                        rin.inline_images.push_back(request->images(next_image++));
+                    }
                     rin.is_last_user_msg = (i == last_user_msg_idx);
                     if (rin.is_last_user_msg) {
-                        for (int j = 0; j < request->images_size(); j++) rin.images.push_back(request->images(j));
+                        for (int j = inline_images; j < request->images_size(); j++) rin.images.push_back(request->images(j));
                         for (int j = 0; j < request->audios_size(); j++) rin.audios.push_back(request->audios(j));
                         for (int j = 0; j < request->videos_size(); j++) rin.videos.push_back(request->videos(j));
                     }
